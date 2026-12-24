@@ -30,68 +30,68 @@ const Home = () => {
 
   // this useEffect is for cache / api call
   useEffect(() => {
-    const CACHE_KEY = `moviesList_page_${page}`;
-    let cachedData = sessionStorage.getItem(CACHE_KEY);
-    console.log("Cache page  ", CACHE_KEY);
-    const CACHE_DURATION = 5 * 60 * 1000;
-
-    if (cachedData) {
-      let parsedCache = JSON.parse(cachedData);
-      let currentTime = Date.now();
-      let cachedTime = parsedCache.timestamp;
-      console.log("currentTime",currentTime);
-      console.log("cachedTime",cachedTime);
-      console.log("Parsed Cache",parsedCache);
-
-      if (currentTime - cachedTime < CACHE_DURATION) {
-        setMovieList(parsedCache.data);
-        console.log("cachedData found for page ",page);
-        return;
-      }
-      console.log("Cache Expire");
-    }
     setIsLoading(true);
 
-    console.log("API Call");
+    const isSearching = debouncedSearch.trim().length > 0;
+    console.log("Search ", isSearching);
 
-    if (debouncedSearch) {
-      url = searchUrl;
-      // fetch(searchUrl,options)
-      // .then((res)=>{
-      //   if(!res.ok){
-      //     throw new Error(`Http Error ${res.status}`)
-      //   }
-      //   return res.json()
-      // }).then((data)=>{
-      //   const result = data.results;
-      //   console.log("Search result",result);
-      //   setMovieList(result)
-      // })
+    const url = isSearching
+      ? `https://api.themoviedb.org/3/search/movie?query=${encodeURIComponent(debouncedSearch)}`
+      : `https://api.themoviedb.org/3/movie/popular?language=en-US&page=${page}`;
+
+    // Cache only for popular movies
+    const CACHE_KEY = `moviesList_page_${page}`;
+    const CACHE_DURATION = 5 * 60 * 1000;
+
+    if (!isSearching) {
+      const cachedData = sessionStorage.getItem(CACHE_KEY);
+
+      if (cachedData) {
+        const parsedCache = JSON.parse(cachedData);
+
+        if (Date.now() - parsedCache.timestamp < CACHE_DURATION) {
+          setMovieList(parsedCache.data);
+          setIsLoading(false);
+          console.log("Popular movies from cache");
+          return;
+        }
+      }
     }
+
+    console.log("API Call:", url);
 
     fetch(url, options)
       .then((res) => {
         if (!res.ok) {
-          throw new Error(`Http Error: ${res.status} `);
+          throw new Error(`HTTP Error: ${res.status}`);
         }
         return res.json();
       })
       .then((data) => {
         const result = data.results;
-        console.log("Fetched Data ", result);
-        setMovieList(result);
-        // console.log("JSON.stringify", JSON.stringify(result));
 
-        sessionStorage.setItem(
-          CACHE_KEY,
-          JSON.stringify({
-            data: result,
-            timestamp: Date.now(),
-          }),
-        );
+        setMovieList(result);
+
+        // Cache only popular movies
+        if (!isSearching) {
+          sessionStorage.setItem(
+            CACHE_KEY,
+            JSON.stringify({
+              data: result,
+              timestamp: Date.now(),
+            }),
+          );
+        }
       })
-      .finally(() => setIsLoading(false));
+      .catch((error) => {
+        console.error("Fetch error:", error);
+        setMovieList([]);
+      })
+      .finally(() => {
+        setIsLoading(false);
+      });
   }, [page, debouncedSearch]);
+
   if (isLoading) {
     return <Loading />;
   }
@@ -113,31 +113,33 @@ const Home = () => {
             ))}
           </div>
         </div>
-        <div className="pagination-container flex justify-between p-2">
-          <button
-            disabled={page == 1}
-            className="bg-gray-500 text-white p-2 rounded-md hover:bg-slate-800"
-            onClick={() => {
-              if (page == 1) {
-                return;
-              }
-              setPage((prev) => prev - 1);
-            }}
-          >
-            PREV
-          </button>
-          <button
-            className="bg-gray-500 text-white p-2 rounded-md hover:bg-gray-800"
-            onClick={() => {
-              if (page == 0) {
-                return;
-              }
-              setPage((prev) => prev + 1);
-            }}
-          >
-            NEXT
-          </button>
-        </div>
+        {!debouncedSearch.trim() && (
+          <div className="pagination-container flex justify-between p-2">
+            <button
+              disabled={page == 1}
+              className="bg-gray-500 text-white p-2 rounded-md hover:bg-slate-800"
+              onClick={() => {
+                if (page == 1) {
+                  return;
+                }
+                setPage((prev) => prev - 1);
+              }}
+            >
+              PREV
+            </button>
+            <button
+              className="bg-gray-500 text-white p-2 rounded-md hover:bg-gray-800"
+              onClick={() => {
+                if (page == 0) {
+                  return;
+                }
+                setPage((prev) => prev + 1);
+              }}
+            >
+              NEXT
+            </button>
+          </div>
+        )}
       </div>
     </>
   );
